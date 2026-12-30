@@ -20,6 +20,7 @@
 import {
   STORAGE_KEYS,
   createDefaultRules,
+  createDefaultSession,
   getStateSlice,
   runSerialized,
   setStateSlice
@@ -320,11 +321,35 @@ export function buildDeclarativeNetRules(rulesState) {
  */
 export async function applyBlockingRules() {
   return runSerialized(async () => {
-    const currentRulesState = await getStateSlice(
+    const [currentRulesState, session] = await Promise.all([
+      getStateSlice(
       STORAGE_KEYS.RULES,
       createDefaultRules
-    );
-    const { dnrRules, sanitized } = buildDeclarativeNetRules(currentRulesState);
+      ),
+      getStateSlice(
+        STORAGE_KEYS.SESSION,
+        createDefaultSession
+      )
+    ]);
+    const sessionIsActive = session.status === "active";
+    const enforcedRulesState = sessionIsActive
+      ? {
+          ...currentRulesState,
+          sessionOverrides: {
+            ...currentRulesState.sessionOverrides,
+            block: Array.from(new Set([
+              ...(currentRulesState.sessionOverrides?.block || []),
+              "instagram.com",
+              "facebook.com",
+              "youtube.com",
+              "reddit.com",
+              "tiktok.com",
+              "x.com"
+            ]))
+          }
+        }
+      : currentRulesState;
+    const { dnrRules, sanitized } = buildDeclarativeNetRules(enforcedRulesState);
 
     const existingDynamic =
       await chrome.declarativeNetRequest.getDynamicRules();

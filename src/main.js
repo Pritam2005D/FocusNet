@@ -1,6 +1,6 @@
 import { analytics, dayPatterns, navigation, recommendations } from "./data.js";
-import { api } from "./api.js";
-import { store } from "./store.js";
+import { api } from "./api.js?v=7deef5c";
+import { store } from "./store.js?v=7deef5c";
 
 const app = document.querySelector("#app");
 const iconPaths = {

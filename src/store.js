@@ -1,5 +1,5 @@
 import { initialState } from "./data.js";
-import { api } from "./api.js";
+import { api } from "./api.js?v=7deef5c";
 
 const storageKey = "focusnet-state-v1";
 

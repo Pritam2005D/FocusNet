@@ -178,12 +178,24 @@
 
         <div class="field-group">
           <label class="label" for="apiUrlInput">Backend API Base URL (HTTPS in production)</label>
-          <input id="apiUrlInput" type="url" class="input" placeholder="https://localhost:8000">
+          <input id="apiUrlInput" type="url" class="input" placeholder="http://127.0.0.1:8000">
         </div>
 
         <div class="field-group">
           <label class="label" for="idleSecondsInput">Idle Detection Threshold (seconds)</label>
           <input id="idleSecondsInput" type="number" class="input" min="15" max="600" value="60">
+        </div>
+
+        <div class="field-group">
+          <div class="label">FocusNet account</div>
+          <input id="accountEmailInput" type="email" class="input" autocomplete="username" placeholder="you@example.com">
+          <input id="accountPasswordInput" type="password" class="input" autocomplete="current-password" placeholder="Account password">
+          <p class="helper-text">Sign in with the same account used on the dashboard. Demo Mode must be off for sessions to sync.</p>
+          <div class="btn-row">
+            <button id="accountSignInBtn" class="btn btn-primary btn-sm" type="button">Sign in &amp; connect</button>
+            <button id="accountSignOutBtn" class="btn btn-ghost btn-sm" type="button">Sign out</button>
+          </div>
+          <p id="accountStatusText" class="helper-text">Sign in with the account you use on the dashboard.</p>
         </div>
 
         <div class="btn-row">

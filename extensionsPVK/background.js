@@ -47,9 +47,52 @@ import {
   startSession,
   syncWithBackend
 } from "./session.js";
-import { flushPendingSyncQueue, validateApiBaseUrl } from "./api.js";
+import {
+  clearUsageOnBackend,
+  flushPendingSyncQueue,
+  validateApiBaseUrl
+} from "./api.js";
 
 console.log("FocusNet background script loaded!");
+
+const SMART_NOTIFICATION_ALARM = "focusnet-smart-deep-work";
+
+async function scheduleSmartDeepWorkNotification() {
+  try {
+    const settings = await getStateSlice(
+      STORAGE_KEYS.SETTINGS,
+      createDefaultSettings
+    );
+    if (settings.demoMode || !settings.apiBaseUrl) return;
+    const response = await fetch(
+      `${settings.apiBaseUrl.replace(/\/+$/, "")}/api/smart-notification`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (!response.ok) return;
+    const data = await response.json();
+    const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(data.notify_at || "");
+    if (!match) return;
+    const now = new Date();
+    const scheduled = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      Number(match[1]),
+      Number(match[2]),
+      0
+    );
+    if (scheduled <= now) scheduled.setDate(scheduled.getDate() + 1);
+    await chrome.storage.local.set({
+      smartDeepWorkNotification: data
+    });
+    chrome.alarms.create(SMART_NOTIFICATION_ALARM, {
+      when: scheduled.getTime(),
+      periodInMinutes: 1440
+    });
+  } catch (error) {
+    console.warn("[FocusNet] Smart notification setup skipped:", error?.message);
+  }
+}
 
 async function configureIdleAndPeriodicAlarm() {
   try {
@@ -65,12 +108,9 @@ async function configureIdleAndPeriodicAlarm() {
       chrome.idle.setDetectionInterval(threshold);
     }
     if (chrome.alarms?.create) {
-      const existing = await chrome.alarms.get(ALARM_NAMES.PERIODIC_TICK);
-      if (!existing) {
-        chrome.alarms.create(ALARM_NAMES.PERIODIC_TICK, {
-          periodInMinutes: 1
-        });
-      }
+      chrome.alarms.create(ALARM_NAMES.PERIODIC_TICK, {
+        periodInMinutes: 0.5
+      });
     }
   } catch (error) {
     console.warn("[FocusNet] Setup warning:", error?.message);
@@ -81,6 +121,7 @@ async function bootstrapServiceWorker(reason) {
   await ensureStorageInitialized();
   await configureIdleAndPeriodicAlarm();
   await reconcileSessionOnStartup();
+  await scheduleSmartDeepWorkNotification();
   console.log(`[FocusNet] Service worker ready (${reason}).`);
 }
 
@@ -134,6 +175,35 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     }
 
     await ensureStorageInitialized();
+    if (changeInfo.url) {
+      const [session, rulesState] = await Promise.all([
+        getStateSlice(STORAGE_KEYS.SESSION, createDefaultSession),
+        getStateSlice(STORAGE_KEYS.RULES, () => ({ urlRules: [], blockingEnabled: false }))
+      ]);
+      if (session.status === "active" && rulesState.blockingEnabled) {
+        const destination = new URL(changeInfo.url);
+        const matchingRule = (rulesState.urlRules || []).find((rule) => {
+          if (!rule.enabled || rule.action !== "block") return false;
+          if (rule.scope === "session" && session.status !== "active") return false;
+          try {
+            const pattern = new URL(rule.pattern.includes("://") ? rule.pattern : `https://${rule.pattern}`);
+            return (destination.hostname === pattern.hostname ||
+              destination.hostname.endsWith(`.${pattern.hostname}`)) &&
+              destination.pathname.startsWith(pattern.pathname);
+          } catch {
+            return false;
+          }
+        });
+        if (matchingRule) {
+          const blockedUrl = chrome.runtime.getURL(
+            `blocked.html?type=url&target=${encodeURIComponent(changeInfo.url)}`
+          );
+          await chrome.tabs.update(tabId, { url: blockedUrl });
+          await recordBlockedAttempt({ target: changeInfo.url, ruleType: "url" });
+          return;
+        }
+      }
+    }
     await handleTabSnapshot(tab, "onUpdated");
   } catch (error) {
     // Tab or window might close mid-update; fail safely.
@@ -175,11 +245,26 @@ chrome.idle.onStateChanged.addListener(async (newState) => {
 chrome.alarms.onAlarm.addListener(async (alarm) => {
   try {
     await ensureStorageInitialized();
-    if (alarm.name === ALARM_NAMES.SESSION_END) {
-      await endSession("expired");
+    if (alarm.name === SMART_NOTIFICATION_ALARM) {
+      const stored = await chrome.storage.local.get("smartDeepWorkNotification");
+      const data = stored.smartDeepWorkNotification;
+      if (data && chrome.notifications?.create) {
+        chrome.notifications.create("focusnet-smart-deep-work", {
+          type: "basic",
+          iconUrl: chrome.runtime.getURL("assets/icon128.png"),
+          title: data.notification_title || "Your deep-work window is ready",
+          message: data.notification_message || "Protect this block for focused study.",
+          priority: 1
+        });
+      }
+    } else if (alarm.name === ALARM_NAMES.SESSION_END) {
+      await syncWithBackend();
+      await reconcileSessionOnStartup();
     } else if (alarm.name === ALARM_NAMES.BREAK_END) {
-      await resumeSession();
+      await syncWithBackend();
+      await reconcileSessionOnStartup();
     } else if (alarm.name === ALARM_NAMES.PERIODIC_TICK) {
+      await syncWithBackend();
       await reconcileSessionOnStartup();
       await checkpointRunningInterval(Date.now());
       await flushPendingSyncQueue();
@@ -210,6 +295,7 @@ async function handleMessage(message) {
   switch (message?.type) {
     case "GET_STATE": {
       // Refresh window/tab reality when popup opens so UI shows accurate live state.
+      await syncWithBackend();
       await reconcileSessionOnStartup();
       const state = await getAllState();
       return { state };
@@ -353,9 +439,13 @@ async function handleMessage(message) {
 
     case "CLEAR_USAGE_DATA": {
       await clearUsageData();
+      const backendResult = await clearUsageOnBackend();
+      if (!backendResult.ok && !backendResult.skipped) {
+        throw new Error(backendResult.error || "Could not clear backend usage data.");
+      }
       await reconcileBrowserStateFromChrome();
       const state = await getAllState();
-      return { state };
+      return { state, backendCleared: backendResult.ok };
     }
 
     case "RECORD_BLOCKED_ATTEMPT": {

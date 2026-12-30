@@ -1,0 +1,128 @@
+[
+  {
+    "date": "2026-12-16",
+    "start_time": "07:45",
+    "end_time": "08:25",
+    "duration_minutes": 40,
+    "subject": "Mathematics",
+    "distraction_count": 3,
+    "focus_score": 72
+  },
+  {
+    "date": "2026-12-17",
+    "start_time": "14:20",
+    "end_time": "14:45",
+    "duration_minutes": 25,
+    "subject": "History",
+    "distraction_count": 7,
+    "focus_score": 58
+  },
+  {
+    "date": "2026-12-17",
+    "start_time": "20:45",
+    "end_time": "22:10",
+    "duration_minutes": 85,
+    "subject": "Computer Networks",
+    "distraction_count": 1,
+    "focus_score": 92
+  },
+  {
+    "date": "2026-12-18",
+    "start_time": "08:10",
+    "end_time": "08:48",
+    "duration_minutes": 38,
+    "subject": "Physics",
+    "distraction_count": 4,
+    "focus_score": 70
+  },
+  {
+    "date": "2026-12-19",
+    "start_time": "14:35",
+    "end_time": "15:00",
+    "duration_minutes": 25,
+    "subject": "Literature",
+    "distraction_count": 8,
+    "focus_score": 56
+  },
+  {
+    "date": "2026-12-19",
+    "start_time": "20:30",
+    "end_time": "21:55",
+    "duration_minutes": 85,
+    "subject": "Algorithms",
+    "distraction_count": 0,
+    "focus_score": 94
+  },
+  {
+    "date": "2026-12-20",
+    "start_time": "07:30",
+    "end_time": "08:10",
+    "duration_minutes": 40,
+    "subject": "Chemistry",
+    "distraction_count": 3,
+    "focus_score": 74
+  },
+  {
+    "date": "2026-12-21",
+    "start_time": "15:05",
+    "end_time": "15:30",
+    "duration_minutes": 25,
+    "subject": "Statistics",
+    "distraction_count": 6,
+    "focus_score": 60
+  },
+  {
+    "date": "2026-12-21",
+    "start_time": "21:00",
+    "end_time": "22:25",
+    "duration_minutes": 85,
+    "subject": "Database Systems",
+    "distraction_count": 1,
+    "focus_score": 91
+  },
+  {
+    "date": "2026-12-22",
+    "start_time": "08:20",
+    "end_time": "09:00",
+    "duration_minutes": 40,
+    "subject": "Operating Systems",
+    "distraction_count": 4,
+    "focus_score": 71
+  },
+  {
+    "date": "2026-12-23",
+    "start_time": "14:10",
+    "end_time": "14:35",
+    "duration_minutes": 25,
+    "subject": "Economics",
+    "distraction_count": 9,
+    "focus_score": 54
+  },
+  {
+    "date": "2026-12-23",
+    "start_time": "20:40",
+    "end_time": "22:15",
+    "duration_minutes": 95,
+    "subject": "Software Engineering",
+    "distraction_count": 0,
+    "focus_score": 95
+  },
+  {
+    "date": "2026-12-24",
+    "start_time": "07:50",
+    "end_time": "08:30",
+    "duration_minutes": 40,
+    "subject": "Data Structures",
+    "distraction_count": 3,
+    "focus_score": 73
+  },
+  {
+    "date": "2026-12-24",
+    "start_time": "21:00",
+    "end_time": "22:10",
+    "duration_minutes": 70,
+    "subject": "Machine Learning",
+    "distraction_count": 1,
+    "focus_score": 89
+  }
+]

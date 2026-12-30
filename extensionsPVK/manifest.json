@@ -8,7 +8,8 @@
     "storage",
     "idle",
     "declarativeNetRequest",
-    "alarms"
+    "alarms",
+    "notifications"
   ],
   "host_permissions": [
     "http://*/*",

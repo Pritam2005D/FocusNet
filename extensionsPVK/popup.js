@@ -6,6 +6,8 @@
  * live durations smoothly every second using stored timestamps.
  */
 
+import { validateApiBaseUrl } from "./api.js";
+
 let currentState = null;
 let tickerId = null;
 
@@ -208,6 +210,9 @@ function renderState() {
   if (document.activeElement !== idleInput) {
     idleInput.value = settings.idleThresholdSeconds || 60;
   }
+  document.getElementById("accountStatusText").textContent = settings.authToken
+    ? "Account connected. Token remains private on this device."
+    : "Sign in with the account you use on the dashboard.";
 
   const syncTextEl = document.getElementById("syncStatusText");
   if (settings.demoMode) {
@@ -422,6 +427,56 @@ function setupEventListeners() {
       }
     });
 
+  document.getElementById("accountSignInBtn").addEventListener("click", async () => {
+    const apiBaseUrl = document.getElementById("apiUrlInput").value.trim();
+    const email = document.getElementById("accountEmailInput").value.trim();
+    const password = document.getElementById("accountPasswordInput").value;
+    if (!email || !password) {
+      showFeedback("Enter your account email and password.", true);
+      return;
+    }
+    try {
+      const urlCheck = validateApiBaseUrl(apiBaseUrl);
+      if (!urlCheck.valid) throw new Error(urlCheck.error);
+      const response = await fetch(`${urlCheck.normalizedUrl}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Sign-in failed.");
+      const saved = await sendAction("UPDATE_SETTINGS", {
+        settings: { demoMode: false, apiBaseUrl, authToken: result.accessToken },
+      });
+      if (!saved) return;
+      document.getElementById("accountPasswordInput").value = "";
+      await sendAction("SYNC_NOW");
+      showFeedback(`Signed in as ${result.user.email}.`);
+    } catch (error) {
+      showFeedback(error.message || "Could not connect to FocusNet.", true);
+    }
+  });
+
+  document.getElementById("accountSignOutBtn").addEventListener("click", async () => {
+    const settings = currentState?.settings;
+    if (!settings?.authToken) {
+      showFeedback("No account is signed in.", true);
+      return;
+    }
+    try {
+      await fetch(`${settings.apiBaseUrl.replace(/\/+$/, "")}/api/auth/logout`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${settings.authToken}` },
+      });
+    } catch {
+      // Clearing the local token still signs this extension out if offline.
+    }
+    const result = await sendAction("UPDATE_SETTINGS", {
+      settings: { demoMode: true, authToken: "" },
+    });
+    if (result) showFeedback("Signed out. Demo Mode is active.");
+  });
+
   document
     .getElementById("syncNowBtn")
     .addEventListener("click", async () => {
@@ -440,7 +495,7 @@ function setupEventListeners() {
     .addEventListener("click", async () => {
       const res = await sendAction("CLEAR_USAGE_DATA");
       if (res) {
-        showFeedback("Local usage data cleared.");
+        showFeedback(res.backendCleared ? "Local and backend usage data cleared." : "Local usage data cleared (Demo Mode).");
       }
     });
 }

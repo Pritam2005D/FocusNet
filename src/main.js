@@ -1,4 +1,5 @@
 import { analytics, dayPatterns, navigation, recommendations } from "./data.js";
+import { api } from "./api.js";
 import { store } from "./store.js";
 
 const app = document.querySelector("#app");
@@ -30,6 +31,12 @@ const icon = (name, size = 20) => `<svg aria-hidden="true" width="${size}" heigh
 const safe = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 const statusClass = (status) => status === "active" ? "status-active" : status === "paused" ? "status-paused" : "status-done";
 const readable = (value) => value.charAt(0).toUpperCase() + value.slice(1);
+const formatMs = (value = 0) => {
+  const totalMinutes = Math.floor(Math.max(0, value) / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours ? `${hours}h ${minutes}m` : `${minutes} min`;
+};
 
 function sidebar(state) {
   return `<aside class="sidebar" id="sidebar">
@@ -39,12 +46,12 @@ function sidebar(state) {
       ${navigation.map((item) => `<button class="nav-link ${state.page === item.id ? "selected" : ""}" data-page="${item.id}" ${state.page === item.id ? 'aria-current="page"' : ""}>${icon(item.icon)}<span>${item.label}</span>${item.id === "activity" && !state.extensionConnected ? '<i class="nav-dot"></i>' : ""}</button>`).join("")}
     </nav>
     <div class="sidebar-bottom">
-      <div class="extension-mini"><span class="connection-dot disconnected"></span><span><strong>Extension</strong><small>Not connected</small></span><button class="icon-button mini-settings" data-page="settings" aria-label="Extension settings">${icon("settings", 17)}</button></div>
-      <button class="profile-button" data-page="settings"><span class="avatar">${safe(state.profile.initials)}</span><span class="profile-name"><strong>${safe(state.profile.name)}</strong><small>${safe(state.profile.course)}</small></span><span class="profile-more">···</span></button>
+      <div class="extension-mini"><span class="connection-dot ${state.backendConnected ? "connected" : "disconnected"}"></span><span><strong>Backend</strong><small>${state.backendConnected ? "Connected" : "Offline"}</small></span><button class="icon-button mini-settings" data-page="settings" aria-label="Extension settings">${icon("settings", 17)}</button></div>
+      <button class="profile-button" data-page="settings"><span class="avatar">${safe(state.profile.initials)}</span><span class="profile-name"><strong>${safe(state.profile.name)}</strong><small>${safe(state.profile.email)}</small></span><span class="profile-more">···</span></button>
+      <button class="text-link sign-out-button" data-action="logout">Sign out</button>
     </div>
   </aside>`;
 }
-
 function topbar(state, title, description) {
   const date = new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date());
   return `<header class="topbar"><button class="icon-button mobile-menu" data-action="menu" aria-label="Open navigation">${icon("menu")}</button><div class="page-heading"><h1>${title}</h1><p>${description}</p></div><div class="topbar-right"><span class="today-date">${date}</span><button class="icon-button notification-button" aria-label="Notifications">${icon("sparkles", 19)}<span></span></button><button class="avatar top-avatar" data-page="settings" aria-label="Open profile settings">${safe(state.profile.initials)}</button></div></header>`;
@@ -52,6 +59,18 @@ function topbar(state, title, description) {
 
 function shell(state, title, subtitle, content) {
   return `${sidebar(state)}<div class="main-shell">${topbar(state, title, subtitle)}<main class="content" id="main-content" tabindex="-1">${content}</main><footer class="footer">A little more focus, one session at a time <span>✦</span></footer></div><div class="mobile-scrim" data-action="menu-close"></div><div id="modal-root"></div>`;
+}
+
+function authScreen(state) {
+  const registering = state.authMode === "register";
+  return `<main class="auth-page"><section class="card auth-card"><a class="brand auth-brand" href="#"><span class="brand-mark">f<span>.</span></span><span class="brand-name">focus<span>net</span></span></a><span class="eyebrow">${registering ? "START YOUR FOCUS SPACE" : "WELCOME BACK"}</span><h1>${registering ? "Create your account" : "Sign in to FocusNet"}</h1><p class="auth-description">${registering ? "Register first to save your study sessions and browsing rules privately." : "Sign in to access your saved sessions, rules, and study insights."}</p><form id="auth-form" class="auth-form">
+    ${registering ? `<label class="field-label" for="auth-name">Your name</label><input class="text-input" id="auth-name" name="name" autocomplete="name" required minlength="2" maxlength="120">` : ""}
+    <label class="field-label" for="auth-email">Email address</label><input class="text-input" id="auth-email" name="email" type="email" autocomplete="email" required maxlength="255" placeholder="you@example.com">
+    <label class="field-label" for="auth-password">Password</label><input class="text-input" id="auth-password" name="password" type="password" autocomplete="${registering ? "new-password" : "current-password"}" required minlength="${registering ? "12" : "1"}" maxlength="128" ${registering ? 'pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}" title="At least 12 characters with uppercase, lowercase, a number, and a symbol."' : ""}>
+    ${registering ? `<label class="field-label" for="auth-confirm-password">Confirm password</label><input class="text-input" id="auth-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128">` : ""}
+    <p class="auth-error" role="alert">${safe(state.authError || "")}</p><button class="button button-primary button-wide" type="submit">${registering ? "Create account" : "Sign in"}</button></form>
+    ${registering ? '<p class="auth-password-note">Use at least 12 characters with uppercase, lowercase, a number, and a symbol.</p>' : ""}
+    <p class="auth-switch">${registering ? "Already have an account?" : "New to FocusNet?"} <button type="button" class="text-link" data-auth-mode="${registering ? "login" : "register"}">${registering ? "Sign in" : "Create account"}</button></p><p class="auth-privacy">Your password is stored as a salted scrypt hash. Email is checked for valid format, but inbox ownership is not verified.</p></section></main>`;
 }
 
 function progressRing(percent, label, value, caption) {
@@ -63,6 +82,7 @@ function progressRing(percent, label, value, caption) {
 
 function dashboard(state) {
   const session = state.session;
+  const smart = state.smartNotification;
   const time = `${String(Math.floor(session.remaining / 60)).padStart(2, "0")}:${String(session.remaining % 60).padStart(2, "0")}`;
   const statusLabel = readable(session.status);
   const blockedCount = state.rules.filter((rule) => rule.type === "blocked" && rule.enabled).length;
@@ -76,6 +96,7 @@ function dashboard(state) {
       <article class="card blocked-card"><div class="section-title-row"><div><div class="card-kicker">YOUR GUARDRAILS</div><h3>Blocked websites <span class="count-badge">${blockedCount}</span></h3></div><button class="text-link" data-page="websites">Manage rules ${icon("arrow", 15)}</button></div><p class="card-description">These sites stay out of your way while you focus.</p><div class="blocked-sites">${state.rules.filter((rule) => rule.type === "blocked" && rule.enabled).slice(0, 3).map((rule) => `<div class="blocked-site"><span class="site-favicon ${rule.host.includes("youtube") ? "youtube" : rule.host.includes("instagram") ? "instagram" : "reddit"}">${rule.host.includes("youtube") ? "▶" : rule.host.includes("instagram") ? "◎" : "r"}</span><span><strong>${safe(rule.label)}</strong><small>${safe(rule.host)}</small></span><span class="blocked-label">Blocked</span></div>`).join("") || '<div class="empty-state compact">No active blocked rules yet.</div>'}</div><button class="add-website" data-page="websites">${icon("plus", 16)} Add a website rule</button></article>
       <article class="card week-card"><div class="section-title-row"><div><div class="card-kicker">YOUR MOMENTUM</div><h3>This week</h3></div><button class="icon-button chart-link" data-page="analytics" aria-label="See all analytics">${icon("arrow", 17)}</button></div><div class="week-summary"><strong>${currentAnalytics.total}</strong><span>focused this week <i>↗ 12%</i></span></div>${miniChart(currentAnalytics)}<div class="chart-legend"><span><i class="legend-dot productive"></i>Productive</span><span><i class="legend-dot distracting"></i>Distracting</span></div></article>
     </section>
+    <section class="smart-study-card card"><div class="smart-study-heading"><span class="cta-icon">${icon("sparkles", 20)}</span><div><div class="card-kicker">AI DEEP-WORK TIMING</div><h3>${smart ? safe(smart.notification_title) : "Finding your peak focus window"}</h3></div><button class="button button-soft" type="button" data-action="test-smart-notification">Test Notification</button></div><div class="smart-study-grid"><div><span>Peak window</span><strong>${smart ? safe(smart.best_window) : "--"}</strong></div><div><span>Remind at</span><strong>${smart ? safe(smart.notify_at) : "--"}</strong></div><div class="smart-reason"><span>Why this time</span><strong>${smart ? safe(smart.confidence_reason) : "Analyzing your study pattern..."}</strong></div></div><p class="smart-preview"><span>Preview</span>${smart ? `${safe(smart.notification_title)} — ${safe(smart.notification_message)}` : "Your personalized nudge will appear here."}</p></section>
     <section class="bottom-cta"><span class="cta-icon">${icon("sparkles", 20)}</span><div><strong>Make your next session count</strong><p>A quick 25-minute focus block is a great place to start.</p></div><button class="text-link" data-action="quick-start">Start a quick session ${icon("arrow", 15)}</button></section>`;
 }
 
@@ -95,46 +116,94 @@ function sessionScreen(state) {
       <fieldset class="field-group"><legend class="field-label">Pick your study mode</legend><div class="mode-options"><label class="mode-option"><input type="radio" name="mode" value="deep" checked><span class="mode-option-icon focus-purple">${icon("sparkles", 20)}</span><span><strong>Deep focus</strong><small>Block distractions for a quiet, uninterrupted session.</small></span><i class="radio-check"></i></label><label class="mode-option"><input type="radio" name="mode" value="normal"><span class="mode-option-icon focus-green">${icon("sun", 20)}</span><span><strong>Normal study</strong><small>Keep your allowed study websites within reach.</small></span><i class="radio-check"></i></label></div></fieldset>
       <fieldset class="field-group site-choices"><legend class="field-label">Choose your guardrails <span class="optional-note">Optional</span></legend><div class="choice-columns"><div><strong class="choice-heading"><span class="choice-dot blocked-dot"></span>Block during session</strong>${["Instagram", "YouTube", "Reddit", "Social media", "Video streaming"].map((site) => `<label class="check-option"><input type="checkbox" name="blocked" value="${site}" ${["Instagram", "YouTube", "Reddit"].includes(site) ? "checked" : ""}><span>${site}</span></label>`).join("")}</div><div><strong class="choice-heading"><span class="choice-dot allowed-dot"></span>Keep available</strong>${["Google", "Stack Overflow", "Google Docs"].map((site) => `<label class="check-option"><input type="checkbox" name="allowed" value="${site}" checked><span>${site}</span></label>`).join("")}</div></div></fieldset>
       <button class="button button-primary button-wide" type="submit">${icon("play", 17)} Start this session</button>
-      <p class="form-note">${icon("shield", 14)} Your settings are only a local prototype; no sites are actually blocked.</p>
+      <p class="form-note">${icon("shield", 14)} With the Chrome extension connected and Demo Mode off, your rules apply during focus sessions.</p>
     </form></article>
     <div class="session-side"><article class="card active-session-card"><div class="section-title-row"><div><div class="card-kicker">SESSION STATUS</div><h3>Right now</h3></div><span class="status-pill ${statusClass(session.status)}"><i></i>${readable(session.status)}</span></div><div class="big-timer" data-session-timer>${time}</div><p class="timer-caption">${session.status === "active" ? safe(session.name) : session.status === "paused" ? `${safe(session.name)} is paused` : "Ready for your next study block"}</p><div class="timer-track"><span data-session-progress style="width:${session.duration ? Math.max(0, 100 * (session.duration * 60 - session.remaining) / (session.duration * 60)) : 0}%"></span></div><div class="timer-meta"><span>${session.duration} min goal</span><span>${session.mode === "deep" ? "Deep focus" : "Normal study"}</span></div><div class="session-action-row">${session.status === "active" ? `<button class="button button-soft" data-action="toggle-session">${icon("pause", 15)} Pause</button>` : session.status === "paused" ? `<button class="button button-primary" data-action="toggle-session">${icon("play", 15)} Resume</button>` : `<button class="button button-soft" data-action="new-session">${icon("play", 15)} Start one</button>`}${session.status !== "completed" ? `<button class="button button-quiet" data-action="end-session">End session</button>` : ""}</div></article><article class="card guardrail-summary"><div class="card-kicker">SESSION GUARDRAILS</div><div><span class="choice-dot blocked-dot"></span><strong>Blocking</strong><p>${session.blockedSites?.length ? session.blockedSites.map(safe).join(", ") : "No selected sites"}</p></div><div><span class="choice-dot allowed-dot"></span><strong>Allowed</strong><p>${session.allowedSites?.length ? session.allowedSites.map(safe).join(", ") : "No selected sites"}</p></div><small>Mock rules only · no sites are actually blocked</small></article><article class="gentle-note"><span class="gentle-icon">${icon("sparkles", 18)}</span><p><strong>A small reminder</strong><br>It’s okay to take breaks. Your focus is a practice, not a race.</p></article></div></div>`;
 }
 
 function websiteScreen(state) {
-  const ruleCard = (rule) => `<article class="rule-item ${rule.enabled ? "" : "rule-disabled"}"><span class="site-favicon ${rule.host.includes("youtube") ? "youtube" : rule.host.includes("instagram") ? "instagram" : rule.type === "allowed" ? "search" : "reddit"}">${rule.host.includes("youtube") ? "▶" : rule.host.includes("instagram") ? "◎" : rule.type === "allowed" ? "↗" : "r"}</span><span class="rule-info"><strong>${safe(rule.label)}</strong><small>${safe(rule.host)} <i>·</i> ${rule.kind === "pattern" ? "URL pattern" : "Domain"}</small></span><span class="scope-tag ${rule.scope === "session" ? "scope-session" : ""}">${rule.scope === "session" ? "Session override" : "Global"}</span><label class="toggle-switch" title="${rule.enabled ? "Disable" : "Enable"} ${safe(rule.label)}"><input type="checkbox" data-toggle-rule="${rule.id}" ${rule.enabled ? "checked" : ""} aria-label="${rule.enabled ? "Disable" : "Enable"} ${safe(rule.label)}"><span></span></label><button class="icon-button rule-edit" data-edit-rule="${rule.id}" aria-label="Edit ${safe(rule.label)}">${icon("edit", 16)}</button><button class="icon-button rule-delete" data-delete-rule="${rule.id}" aria-label="Remove ${safe(rule.label)}">${icon("trash", 16)}</button></article>`;
+  const ruleCard = (rule) => `<article class="rule-item ${rule.enabled ? "" : "rule-disabled"}"><span class="site-favicon ${rule.host.includes("youtube") ? "youtube" : rule.host.includes("instagram") ? "instagram" : rule.type === "allowed" ? "search" : "reddit"}">${rule.host.includes("youtube") ? "▶" : rule.host.includes("instagram") ? "◎" : rule.type === "allowed" ? "↗" : "r"}</span><span class="rule-info"><strong>${safe(rule.label)}</strong><small>${safe(rule.host)} <i>·</i> ${rule.kind === "pattern" ? "URL pattern" : "Domain"} · ${safe(rule.category || (rule.type === "allowed" ? "study" : "distracting"))}</small></span><span class="scope-tag ${rule.scope === "session" ? "scope-session" : ""}">${rule.scope === "session" ? "Session override" : "Global"}</span><label class="toggle-switch" title="${rule.enabled ? "Disable" : "Enable"} ${safe(rule.label)}"><input type="checkbox" data-toggle-rule="${rule.id}" ${rule.enabled ? "checked" : ""} aria-label="${rule.enabled ? "Disable" : "Enable"} ${safe(rule.label)}"><span></span></label><button class="icon-button rule-edit" data-edit-rule="${rule.id}" aria-label="Edit ${safe(rule.label)}">${icon("edit", 16)}</button><button class="icon-button rule-delete" data-delete-rule="${rule.id}" aria-label="Remove ${safe(rule.label)}">${icon("trash", 16)}</button></article>`;
   const blocked = state.rules.filter((rule) => rule.type === "blocked");
   const allowed = state.rules.filter((rule) => rule.type === "allowed");
   return `<section class="page-intro split-intro"><div><span class="eyebrow">A LITTLE LESS NOISE</span><h2>Website management</h2><p>Choose what’s welcome in your focus space.</p></div><button class="button button-primary" data-action="add-rule">${icon("plus", 17)} Add website rule</button></section>
-    <div class="rules-note">${icon("shield", 17)} <span><strong>Your rules, your choice.</strong> Rules shown here are mock data and won't affect your browser yet.</span></div>
+    <div class="rules-note">${icon("shield", 17)} <span><strong>Your rules, your choice.</strong> ${state.backendConnected ? "Rules are synced to the FocusNet backend." : "Backend offline — edits stay in this browser until it reconnects."}</span></div>
     <div class="rules-grid"><section class="card rule-list-card"><div class="rule-list-heading"><div class="rule-list-icon blocked-rule-icon">${icon("lock", 18)}</div><div><h3>Blocked websites</h3><p>Out of sight while you're studying</p></div><span class="rule-total">${blocked.length}</span></div><div class="rules-list">${blocked.map(ruleCard).join("") || '<div class="empty-state">No blocked websites yet. Add one to set a boundary.</div>'}</div></section>
     <section class="card rule-list-card"><div class="rule-list-heading"><div class="rule-list-icon allowed-rule-icon">${icon("check", 19)}</div><div><h3>Allowed websites</h3><p>Helpful sites always within reach</p></div><span class="rule-total">${allowed.length}</span></div><div class="rules-list">${allowed.map(ruleCard).join("") || '<div class="empty-state">No allowed websites yet. Add a site you use to study.</div>'}</div></section></div>
     <section class="rule-help"><span>${icon("sparkles", 19)}</span><div><strong>Global rules & session overrides</strong><p>Global rules apply to all focus sessions. Session overrides only apply when you choose them for a particular study block.</p></div><button class="text-link" data-action="add-rule">Add a rule ${icon("arrow", 15)}</button></section>`;
 }
 
 function activityScreen(state) {
+  const live = state.backendConnected && state.backendAnalytics;
+  const entries = live ? (live.recentActivity || []).map((item) => ({
+    site: item.domain,
+    title: item.category,
+    duration: formatMs(item.durationMs),
+    time: new Date(item.startedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    kind: item.category === "study" ? "productive" : "distracting",
+  })) : state.activity.filter((item) => item.kind !== "blocked");
   return `<section class="page-intro"><div><span class="eyebrow">A CLEAR PICTURE, IN REAL TIME</span><h2>Live activity</h2><p>See what’s happening across your study session.</p></div></section>
-    <section class="card connection-banner"><div class="connection-illustration">${icon("pulse", 24)}</div><div class="connection-copy"><div class="connection-heading"><h3>Chrome extension not connected</h3><span class="status-pill status-paused"><i></i>Disconnected</span></div><p>Live browsing data needs the FocusNet Chrome extension. Your sample activity below is here to preview the experience.</p><button class="text-link" data-page="settings">Extension & tracking settings ${icon("arrow", 15)}</button></div></section>
-    <div class="activity-summary-grid"><article class="card activity-summary"><div class="card-kicker">TRACKING STATUS</div><strong class="activity-status"><i class="connection-dot ${state.tracking === "active" ? "connected" : "disconnected"}"></i>${readable(state.tracking)}</strong><small>${state.tracking === "active" ? "Ready when an extension connects" : "Tracking is currently paused"}</small></article><article class="card activity-summary"><div class="card-kicker">CURRENT WEBSITE</div><strong class="activity-current">${state.extensionConnected ? "Connected browser tab" : "No live tab data"}</strong><small>${state.extensionConnected ? "Waiting for activity…" : "Connect the extension to see this"}</small></article><article class="card activity-summary"><div class="card-kicker">CURRENT SESSION</div><strong class="activity-current">${safe(state.session.name || "No active session")}</strong><small>${readable(state.session.status)}${state.session.status === "active" ? ` · ${Math.floor(state.session.remaining / 60)} min left` : ""}</small></article></div>
-    <div class="activity-lists"><section class="card"><div class="section-title-row"><div><div class="card-kicker">SESSION BROWSING</div><h3>Recent activity</h3></div><span class="sample-tag">SAMPLE</span></div><div class="activity-table">${state.activity.filter((item) => item.kind !== "blocked").map((item) => `<div class="activity-row"><span class="activity-site-icon ${item.kind}">${item.kind === "productive" ? "↗" : "•"}</span><span class="activity-site"><strong>${safe(item.site)}</strong><small>${safe(item.title)}</small></span><span class="activity-duration">${safe(item.duration)}</span><span class="activity-time">${safe(item.time)}</span></div>`).join("")}</div><p class="mock-footnote">Sample entries only · live data requires the Chrome extension</p></section>
-    <section class="card attempts-card"><div class="section-title-row"><div><div class="card-kicker">DISTRACTIONS CAUGHT</div><h3>Blocked attempts</h3></div><span class="attempt-count">${state.activity.filter((item) => item.kind === "blocked").length}</span></div>${state.activity.filter((item) => item.kind === "blocked").map((item) => `<div class="attempt-item"><span class="attempt-icon">${icon("shield", 17)}</span><div><strong>${safe(item.site)}</strong><small>${safe(item.time)} · while focusing</small></div><span class="blocked-label">Blocked</span></div>`).join("") || '<div class="empty-state">Blocked website attempts will show up here.</div>'}<p class="mock-footnote">Sample data · not collected from your browser</p></section></div>`;
+    <section class="card connection-banner"><div class="connection-illustration">${icon("pulse", 24)}</div><div class="connection-copy"><div class="connection-heading"><h3>${live ? "Backend usage data connected" : "Backend data unavailable"}</h3><span class="status-pill ${live ? "status-active" : "status-paused"}"><i></i>${live ? "Connected" : "Offline"}</span></div><p>${live ? "Showing synced, domain-only browser activity. The backend never receives page paths or content." : "Sample activity is shown until the FastAPI backend is available."}</p><button class="text-link" data-page="settings">Connection & privacy settings ${icon("arrow", 15)}</button></div></section>
+    <div class="activity-summary-grid"><article class="card activity-summary"><div class="card-kicker">TRACKING STATUS</div><strong class="activity-status"><i class="connection-dot ${state.tracking === "active" ? "connected" : "disconnected"}"></i>${readable(state.tracking)}</strong><small>${live ? "Usage intervals synced" : "Backend sync unavailable"}</small></article><article class="card activity-summary"><div class="card-kicker">MOST RECENT WEBSITE</div><strong class="activity-current">${entries[0] ? safe(entries[0].site) : "No recent activity"}</strong><small>${live ? "Domain-only activity" : "Sample data"}</small></article><article class="card activity-summary"><div class="card-kicker">CURRENT SESSION</div><strong class="activity-current">${safe(state.session.name || "No active session")}</strong><small>${readable(state.session.status)}${state.session.status === "active" ? ` · ${Math.floor(state.session.remaining / 60)} min left` : ""}</small></article></div>
+    <div class="activity-lists"><section class="card"><div class="section-title-row"><div><div class="card-kicker">SESSION BROWSING</div><h3>Recent activity</h3></div><span class="sample-tag">${live ? "LIVE DATA" : "SAMPLE"}</span></div><div class="activity-table">${entries.map((item) => `<div class="activity-row"><span class="activity-site-icon ${item.kind}">${item.kind === "productive" ? "↗" : "•"}</span><span class="activity-site"><strong>${safe(item.site)}</strong><small>${safe(item.title)}</small></span><span class="activity-duration">${safe(item.duration)}</span><span class="activity-time">${safe(item.time)}</span></div>`).join("") || '<div class="empty-state">No synced activity intervals yet.</div>'}</div><p class="mock-footnote">${live ? "Synced domain and timestamp data only." : "Sample entries only · live data requires the Chrome extension."}</p></section>
+    <section class="card attempts-card"><div class="section-title-row"><div><div class="card-kicker">DISTRACTIONS CAUGHT</div><h3>Blocked attempts</h3></div><span class="attempt-count">${live ? "—" : state.activity.filter((item) => item.kind === "blocked").length}</span></div>${live ? '<div class="empty-state">Blocked-attempt events are not stored by the backend.</div>' : state.activity.filter((item) => item.kind === "blocked").map((item) => `<div class="attempt-item"><span class="attempt-icon">${icon("shield", 17)}</span><div><strong>${safe(item.site)}</strong><small>${safe(item.time)} · while focusing</small></div><span class="blocked-label">Blocked</span></div>`).join("") || '<div class="empty-state">Blocked website attempts will show up here.</div>'}<p class="mock-footnote">${live ? "Privacy-first: blocked URL paths are not retained." : "Sample data · not collected from your browser"}</p></section></div>`;
 }
 
 function analyticsScreen(state) {
-  const data = analytics[state.period];
+  const live = state.backendConnected && state.backendAnalytics;
+  const backend = state.backendAnalytics;
+  const data = live ? {
+    labels: backend.topSites.map((site) => site.domain),
+    productive: backend.topSites.map((site) => site.category === "study" ? site.durationMs / 3_600_000 : 0),
+    distracting: backend.topSites.map((site) => site.category === "distracting" ? site.durationMs / 3_600_000 : 0),
+    browsing: formatMs(backend.totalMs),
+    productiveTime: formatMs(backend.productiveMs),
+    productivePercent: backend.totalMs ? Math.round(backend.productiveMs / backend.totalMs * 100) : 0,
+    sites: backend.topSites.map((site) => ({
+      name: site.domain,
+      host: site.domain,
+      time: formatMs(site.durationMs),
+      percent: backend.totalMs ? Math.round(site.durationMs / backend.totalMs * 100) : 0,
+      type: site.category === "study" ? "productive" : "distracting",
+    })),
+    recentSessions: backend.recentSessions || [],
+  } : analytics[state.period];
+  const studyTime = live ? formatMs(backend.recentSessions.reduce((total, session) => total + (session.status === "completed" ? session.durationSeconds * 1000 : 0), 0)) : (state.period === "week" ? "19h 42m" : "2h 40m");
+  const recentRows = live ? data.recentSessions.map((session) => `<div class="history-row"><strong>${safe(session.name)}</strong><span>${new Date(session.startedAt).toLocaleString()}</span><span>${Math.round(session.durationSeconds / 60)} min</span><span>${safe(session.mode)}</span><span class="history-complete">${safe(readable(session.status))}</span></div>`).join("") : `<div class="history-row"><strong>Revise Computer Networks</strong><span>Today, 11:10 AM</span><span>50 min</span><span>Deep focus</span><span class="history-complete">${icon("check", 14)} Completed</span></div><div class="history-row"><strong>Data Structures review</strong><span>Yesterday, 2:30 PM</span><span>25 min</span><span>Normal study</span><span class="history-complete">${icon("check", 14)} Completed</span></div><div class="history-row"><strong>Operating Systems notes</strong><span>Mon, 9:05 AM</span><span>42 min</span><span>Deep focus</span><span class="history-complete">${icon("check", 14)} Completed</span></div>`;
   return `<section class="page-intro split-intro"><div><span class="eyebrow">NOTICE YOUR PROGRESS</span><h2>Analytics & reports</h2><p>Understand your habits, without the judgment.</p></div><button class="button button-soft" data-action="export">${icon("download", 17)} Export report</button></section>
     <div class="period-switch" role="group" aria-label="Report period"><button data-period="day" class="${state.period === "day" ? "active" : ""}" aria-pressed="${state.period === "day"}">Daily</button><button data-period="week" class="${state.period === "week" ? "active" : ""}" aria-pressed="${state.period === "week"}">Weekly</button></div>
-    <div class="analytics-stats"><article class="card analytics-stat"><span class="stat-icon mint">${icon("clock", 18)}</span><div><small>STUDY TIME</small><strong>${state.period === "week" ? "19h 42m" : "2h 40m"}</strong><span class="stat-change">↗ ${state.period === "week" ? "12%" : "8%"} vs. previous ${state.period}</span></div></article><article class="card analytics-stat"><span class="stat-icon blue">${icon("globe", 18)}</span><div><small>TOTAL BROWSING</small><strong>${data.browsing}</strong><span class="stat-change neutral-change">Across ${state.period === "week" ? "7 days" : "today"}</span></div></article><article class="card analytics-stat"><span class="stat-icon lavender">${icon("sparkles", 18)}</span><div><small>PRODUCTIVE BROWSING</small><strong>${data.productiveTime}</strong><span class="stat-change">${data.productivePercent}% of your time online</span></div></article></div>
+    <div class="analytics-stats"><article class="card analytics-stat"><span class="stat-icon mint">${icon("clock", 18)}</span><div><small>STUDY TIME</small><strong>${studyTime}</strong><span class="stat-change">${live ? `${data.recentSessions.length} backend sessions` : `Sample estimate · ${state.period}`}</span></div></article><article class="card analytics-stat"><span class="stat-icon blue">${icon("globe", 18)}</span><div><small>TOTAL BROWSING</small><strong>${data.browsing}</strong><span class="stat-change neutral-change">${live ? "Synced eligible usage" : `Across ${state.period === "week" ? "7 days" : "today"}`}</span></div></article><article class="card analytics-stat"><span class="stat-icon lavender">${icon("sparkles", 18)}</span><div><small>PRODUCTIVE BROWSING</small><strong>${data.productiveTime}</strong><span class="stat-change">${data.productivePercent}% of tracked browsing</span></div></article></div>
     <div class="analytics-grid">    <section class="card usage-chart-card"><div class="section-title-row"><div><div class="card-kicker">BROWSING PATTERNS</div><h3>Productive vs. distracting</h3></div><span class="chart-period">${state.period === "week" ? "This week" : "Today"}</span></div>${barChart(data, state.period)}<div class="chart-legend"><span><i class="legend-dot productive"></i>Productive browsing</span><span><i class="legend-dot distracting"></i>Distracting browsing</span></div></section><section class="card website-usage-card"><div class="section-title-row"><div><div class="card-kicker">WHERE YOUR TIME GOES</div><h3>Website usage</h3></div><button class="icon-button" data-page="websites" aria-label="Manage website rules">${icon("arrow", 17)}</button></div><div class="usage-sites">${data.sites.map((site, index) => `<div class="usage-site"><div class="usage-site-top"><span><i class="usage-rank rank-${index + 1}">${index + 1}</i><strong>${safe(site.name)}</strong></span><span>${safe(site.time)}</span></div><div class="usage-track"><span class="${site.type}" style="width:${site.percent}%"></span></div><small>${safe(site.host)}</small></div>`).join("")}</div></section></div>
-    <section class="card history-card"><div class="section-title-row"><div><div class="card-kicker">SHOWING UP FOR YOURSELF</div><h3>Recent study sessions</h3></div><button class="text-link" data-page="sessions">View sessions ${icon("arrow", 15)}</button></div><div class="history-table"><div class="history-row history-head"><span>SESSION</span><span>DATE</span><span>DURATION</span><span>FOCUS MODE</span><span>STATUS</span></div><div class="history-row"><strong>Revise Computer Networks</strong><span>Today, 11:10 AM</span><span>50 min</span><span>Deep focus</span><span class="history-complete">${icon("check", 14)} Completed</span></div><div class="history-row"><strong>Data Structures review</strong><span>Yesterday, 2:30 PM</span><span>25 min</span><span>Normal study</span><span class="history-complete">${icon("check", 14)} Completed</span></div><div class="history-row"><strong>Operating Systems notes</strong><span>Mon, 9:05 AM</span><span>42 min</span><span>Deep focus</span><span class="history-complete">${icon("check", 14)} Completed</span></div></div><p class="mock-footnote">Example history for preview · session records stay on this device</p></section>`;
+    <section class="card history-card"><div class="section-title-row"><div><div class="card-kicker">SHOWING UP FOR YOURSELF</div><h3>Recent study sessions</h3></div><button class="text-link" data-page="sessions">View sessions ${icon("arrow", 15)}</button></div><div class="history-table"><div class="history-row history-head"><span>SESSION</span><span>DATE</span><span>DURATION</span><span>FOCUS MODE</span><span>STATUS</span></div>${recentRows || '<div class="empty-state">No sessions have been synced yet.</div>'}</div><p class="mock-footnote">${live ? "Session records from the backend." : "Example history for preview · session records stay on this device"}</p></section>`;
 }
 
 function barChart(data, period) {
-  const max = Math.max(...data.productive.map((value, index) => value + data.distracting[index]));
+  const max = Math.max(1, ...data.productive.map((value, index) => value + data.distracting[index]));
   const scaleLabel = (value) => value === 0 ? "0" : `${value.toFixed(1)}h`;
   return `<div class="bar-chart" role="img" aria-label="${period === "week" ? "Weekly" : "Daily"} productive and distracting browsing, hours"><div class="y-axis"><span>${scaleLabel(max)}</span><span>${scaleLabel(max * .66)}</span><span>${scaleLabel(max * .33)}</span><span>0</span></div><div class="chart-columns">${data.labels.map((label, index) => { const p = data.productive[index] / max * 100; const d = data.distracting[index] / max * 100; return `<div class="chart-column"><div class="chart-stack" title="${data.productive[index]} hours productive, ${data.distracting[index]} hours distracting"><span class="productive" style="height:${p}%"></span><span class="distracting" style="height:${d}%"></span></div><small>${label}</small></div>`; }).join("")}</div></div>`;
 }
 
-function recommendationsScreen() {
+function recommendationsScreen(state) {
+  const live = state.backendConnected && state.backendRecommendations;
+  if (live) {
+    const result = state.backendRecommendations;
+    const coldStart = result.mode === "cold_start";
+    const cards = coldStart
+      ? (result.baseline.studyPeriods || []).map((period) => ({
+          icon: "clock",
+          eyebrow: "TIME-OF-DAY BASELINE",
+          title: period.label,
+          detail: `${period.startHour}:00–${period.endHour}:00 starter window. This transparent baseline is not personalized yet.`,
+          tag: "Cold start",
+        }))
+      : (result.candidates || []).slice(0, 3).map((candidate) => ({
+          icon: "sun",
+          eyebrow: "RANKED STUDY PERIOD",
+          title: `${["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][candidate.dayOfWeek]} at ${candidate.hour}:00`,
+          detail: `${candidate.durationMinutes}-minute session; estimated focus share ${(candidate.predictedFocusShare * 100).toFixed(0)}%.`,
+          tag: "Ridge model",
+        }));
+    return `<section class="page-intro"><div><span class="eyebrow">GENTLE GUIDANCE, JUST FOR YOU</span><h2>Recommendations</h2><p>Suggestions based on completed study sessions.</p></div></section><section class="recommendation-hero"><div class="recommendation-orb">${icon("sparkles", 29)}</div><div><span class="recommendation-label">${coldStart ? "COLD-START BASELINE" : "REGRESSION MODEL"}</span><h3>${coldStart ? "A clear time-of-day starting point." : "Your study periods, ranked from session history."}</h3><p>${safe(result.baseline.description)}</p></div><span class="limited-badge">${result.sampleCount} sessions</span></section><div class="analytics-stats"><article class="card analytics-stat"><div><small>MODEL</small><strong>${coldStart ? "Cold start" : "Ridge"}</strong></div></article><article class="card analytics-stat"><div><small>MODEL MAE</small><strong>${result.metrics.modelMae ?? "Not trained"}</strong></div></article><article class="card analytics-stat"><div><small>HISTORICAL-MEAN MAE</small><strong>${result.metrics.meanBaselineMae ?? "Baseline only"}</strong></div></article></div><div class="recommendation-grid">${cards.map((item, index) => `<article class="card recommendation-card"><span class="rec-icon rec-${index}">${icon(item.icon, 20)}</span><div class="card-kicker">${safe(item.eyebrow)}</div><h3>${safe(item.title)}</h3><p>${safe(item.detail)}</p><span class="rec-tag">${safe(item.tag)}</span></article>`).join("")}</div><p class="mock-footnote">Evaluation uses an 80/20 temporal split once at least five completed sessions exist.</p>`;
+  }
   const maxStudyMinutes = Math.max(...dayPatterns.map((item) => item.minutes));
   return `<section class="page-intro"><div><span class="eyebrow">GENTLE GUIDANCE, JUST FOR YOU</span><h2>Recommendations</h2><p>Small ideas to help your study routine feel a little easier.</p></div></section>
     <section class="recommendation-hero"><div class="recommendation-orb">${icon("sparkles", 29)}</div><div><span class="recommendation-label">YOUR FOCUS FORECAST</span><h3>Good things grow with a little consistency.</h3><p>We're just getting to know your routine. These starter suggestions can help you find your rhythm.</p></div><span class="limited-badge">${icon("sparkles", 13)} Limited data</span></section>
@@ -147,9 +216,9 @@ function settingsScreen(state) {
   return `<section class="page-intro"><div><span class="eyebrow">MAKE FOCUSNET YOURS</span><h2>Settings</h2><p>Your profile, preferences, and privacy choices.</p></div></section>
     <div class="settings-layout"><div class="settings-main">
     <section class="card settings-card"><div class="settings-card-heading"><div class="settings-card-icon profile-settings-icon">${icon("sun", 18)}</div><div><h3>Your profile</h3><p>A few details to make this space yours.</p></div></div><form id="profile-form" class="profile-form"><div class="profile-avatar-large">${safe(state.profile.initials)}</div><div class="profile-fields"><label class="field-label" for="profile-name">Your name</label><input class="text-input" id="profile-name" name="name" value="${safe(state.profile.name)}" required maxlength="60"><label class="field-label" for="profile-email">Email address</label><input class="text-input" id="profile-email" name="email" type="email" value="${safe(state.profile.email)}" required><div class="profile-fields-row"><div><label class="field-label" for="profile-course">Course</label><input class="text-input" id="profile-course" name="course" value="${safe(state.profile.course)}"></div><div><label class="field-label" for="profile-year">Year of study</label><input class="text-input" id="profile-year" name="year" value="${safe(state.profile.year)}"></div></div><div class="form-footer"><span class="save-feedback" id="profile-feedback" aria-live="polite"></span><button class="button button-soft" type="submit">Save changes</button></div></div></form></section>
-    <section class="card settings-card extension-settings"><div class="settings-card-heading"><div class="settings-card-icon extension-settings-icon">${icon("globe", 18)}</div><div><h3>Chrome extension</h3><p>Connect your browser to see real-time activity.</p></div></div><div class="extension-status-row"><span class="extension-logo">f.</span><div><strong>FocusNet for Chrome</strong><small>Not connected · Mock integration</small></div><span class="status-pill status-paused"><i></i>Disconnected</span></div><div class="settings-hint">${icon("sparkles", 16)} A real extension is not connected in this prototype. Your browsing data is not being read.</div></section>
+    <section class="card settings-card extension-settings"><div class="settings-card-heading"><div class="settings-card-icon extension-settings-icon">${icon("globe", 18)}</div><div><h3>FastAPI backend</h3><p>Dashboard and extension share the hosted service.</p></div></div><div class="extension-status-row"><span class="extension-logo">f.</span><div><strong>FocusNet API</strong><small>${state.backendConnected ? "Connected" : "Check hosted API connection"}</small></div><span class="status-pill ${state.backendConnected ? "status-active" : "status-paused"}"><i></i>${state.backendConnected ? "Connected" : "Offline"}</span></div><div class="settings-hint">${icon("sparkles", 16)} Download <a class="text-link" href="./FocusNet-Extension.zip">the Chrome extension</a>, load it unpacked, sign in, and turn off Demo Mode.</div></section>
     <section class="card settings-card tracking-settings"><div class="settings-card-heading"><div class="settings-card-icon tracking-settings-icon">${icon("pulse", 18)}</div><div><h3>Browsing tracking</h3><p>Choose how this prototype displays tracking status.</p></div></div><div class="tracking-options"><label class="tracking-option"><span><strong>Enable tracking</strong><small>Mark mock activity tracking as on</small></span><input type="radio" name="tracking" value="active" ${state.tracking === "active" ? "checked" : ""} aria-label="Enable tracking"></label><label class="tracking-option"><span><strong>Pause tracking</strong><small>Temporarily stop tracking in the prototype</small></span><input type="radio" name="tracking" value="paused" ${state.tracking === "paused" ? "checked" : ""} aria-label="Pause tracking"></label><label class="tracking-option"><span><strong>Disable tracking</strong><small>Turn tracking off in the prototype</small></span><input type="radio" name="tracking" value="disabled" ${state.tracking === "disabled" ? "checked" : ""} aria-label="Disable tracking"></label></div></section></div>
-    <aside class="settings-side"><section class="card privacy-card"><div class="privacy-lock">${icon("shield", 21)}</div><div class="card-kicker">YOUR DATA, YOUR CALL</div><h3>Privacy & consent</h3><p>FocusNet is designed to help, not watch. In this prototype, all profile, session, and sample browsing data stays in your browser's local storage.</p><ul><li>${icon("check", 14)} No real browsing activity is collected</li><li>${icon("check", 14)} No server or extension is connected</li><li>${icon("check", 14)} You choose what to track</li></ul></section><section class="card data-actions"><div class="card-kicker">YOUR DATA</div><h3>Take it or clear it</h3><p>Your sample activity belongs to you.</p><button class="data-action-button" data-action="export">${icon("download", 16)} Export browsing history</button><button class="data-action-button delete-data" data-action="delete-history">${icon("trash", 16)} Delete browsing history</button></section></aside></div>`;
+    <aside class="settings-side"><section class="card privacy-card"><div class="privacy-lock">${icon("shield", 21)}</div><div class="card-kicker">YOUR DATA, YOUR CALL</div><h3>Privacy & consent</h3><p>FocusNet stores browsing domains and timestamps only; it never stores full URL paths or page content.</p><ul><li>${icon("check", 14)} Only eligible browsing intervals are synced</li><li>${icon("check", 14)} Clear synced browsing history any time</li><li>${icon("check", 14)} Profile data remains local</li></ul></section><section class="card data-actions"><div class="card-kicker">YOUR DATA</div><h3>Take it or clear it</h3><p>${state.backendConnected ? "Export synced usage or remove it from the backend." : "Export sample activity; backend privacy actions need a connection."}</p><button class="data-action-button" data-action="export">${icon("download", 16)} Export browsing history</button><button class="data-action-button delete-data" data-action="delete-history">${icon("trash", 16)} Delete browsing history</button></section></aside></div>`;
 }
 
 const pageMap = {
@@ -163,6 +232,10 @@ const pageMap = {
 };
 
 function render(state = store.get()) {
+  if (!state.user) {
+    app.innerHTML = authScreen(state);
+    return;
+  }
   const [title, subtitle, view] = pageMap[state.page] || pageMap.dashboard;
   const activeElement = document.activeElement;
   const activeId = activeElement?.id;
@@ -181,8 +254,8 @@ function render(state = store.get()) {
 function openRuleModal(rule) {
   const modalRoot = document.querySelector("#modal-root");
   const editing = Boolean(rule);
-  const item = rule || { label: "", host: "", type: "blocked", kind: "domain", scope: "global" };
-  modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title"><button class="icon-button modal-close" data-action="close-modal" aria-label="Close dialog">${icon("close", 19)}</button><div class="modal-kicker">${editing ? "UPDATE YOUR RULE" : "MAKE A LITTLE SPACE"}</div><h2 id="rule-modal-title">${editing ? "Edit website rule" : "Add a website rule"}</h2><p>Decide whether a website is welcome in your focus space.</p><form id="rule-form" data-rule-id="${editing ? safe(rule.id) : ""}"><label class="field-label" for="rule-label">Website name</label><input class="text-input" id="rule-label" name="label" placeholder="e.g. Instagram" value="${safe(item.label)}" required maxlength="60"><label class="field-label" for="rule-host">Domain or URL pattern</label><input class="text-input" id="rule-host" name="host" placeholder="instagram.com or youtube.com/shorts/*" value="${safe(item.host)}" required><div class="profile-fields-row modal-select-row"><div><label class="field-label" for="rule-type">Rule type</label><select class="text-input" id="rule-type" name="type"><option value="blocked" ${item.type === "blocked" ? "selected" : ""}>Blocked</option><option value="allowed" ${item.type === "allowed" ? "selected" : ""}>Allowed</option></select></div><div><label class="field-label" for="rule-kind">Match type</label><select class="text-input" id="rule-kind" name="kind"><option value="domain" ${item.kind === "domain" ? "selected" : ""}>Domain</option><option value="pattern" ${item.kind === "pattern" ? "selected" : ""}>URL pattern</option></select></div></div><label class="field-label" for="rule-scope">Applies to</label><select class="text-input" id="rule-scope" name="scope"><option value="global" ${item.scope === "global" ? "selected" : ""}>Global — all sessions</option><option value="session" ${item.scope === "session" ? "selected" : ""}>Session-specific override</option></select><div class="modal-actions"><button class="button button-soft" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">${editing ? "Save rule" : "Add rule"}</button></div></form></section></div>`;
+  const item = rule || { label: "", host: "", type: "blocked", kind: "domain", category: "distracting", scope: "global" };
+  modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="rule-modal-title"><button class="icon-button modal-close" data-action="close-modal" aria-label="Close dialog">${icon("close", 19)}</button><div class="modal-kicker">${editing ? "UPDATE YOUR RULE" : "MAKE A LITTLE SPACE"}</div><h2 id="rule-modal-title">${editing ? "Edit website rule" : "Add a website rule"}</h2><p>Decide whether a website is welcome in your focus space.</p><form id="rule-form" data-rule-id="${editing ? safe(rule.id) : ""}"><label class="field-label" for="rule-label">Website name</label><input class="text-input" id="rule-label" name="label" placeholder="e.g. Instagram" value="${safe(item.label)}" required maxlength="60"><label class="field-label" for="rule-host">Domain or URL pattern</label><input class="text-input" id="rule-host" name="host" placeholder="instagram.com or youtube.com/shorts/" value="${safe(item.host)}" required><div class="profile-fields-row modal-select-row"><div><label class="field-label" for="rule-type">Rule type</label><select class="text-input" id="rule-type" name="type"><option value="blocked" ${item.type === "blocked" ? "selected" : ""}>Blocked</option><option value="allowed" ${item.type === "allowed" ? "selected" : ""}>Allowed</option></select></div><div><label class="field-label" for="rule-kind">Match type</label><select class="text-input" id="rule-kind" name="kind"><option value="domain" ${item.kind === "domain" ? "selected" : ""}>Domain</option><option value="pattern" ${item.kind === "pattern" ? "selected" : ""}>URL pattern</option></select></div></div><div class="profile-fields-row modal-select-row"><div><label class="field-label" for="rule-category">Category</label><select class="text-input" id="rule-category" name="category"><option value="study" ${(item.category || (item.type === "allowed" ? "study" : "")) === "study" ? "selected" : ""}>Study</option><option value="mixed" ${item.category === "mixed" ? "selected" : ""}>Mixed</option><option value="distracting" ${(item.category || (item.type === "blocked" ? "distracting" : "")) === "distracting" ? "selected" : ""}>Distracting</option></select></div><div><label class="field-label" for="rule-scope">Applies to</label><select class="text-input" id="rule-scope" name="scope"><option value="global" ${item.scope === "global" ? "selected" : ""}>Global — all sessions</option><option value="session" ${item.scope === "session" ? "selected" : ""}>Session-specific override</option></select></div></div><div class="modal-actions"><button class="button button-soft" type="button" data-action="close-modal">Cancel</button><button class="button button-primary" type="submit">${editing ? "Save rule" : "Add rule"}</button></div></form></section></div>`;
   document.querySelector("#rule-label")?.focus();
 }
 
@@ -196,35 +269,74 @@ function showToast(message) {
   window.setTimeout(() => toast.remove(), 3000);
 }
 
-function exportCsv() {
-  const rows = [
+async function testSmartNotification() {
+  const smart = store.get().smartNotification;
+  const title = smart?.notification_title || "Your deep-work window is ready";
+  const message = smart?.notification_message || "Protect this block for focused study.";
+  if (!("Notification" in window)) {
+    showToast(`${title}: ${message}`);
+    return;
+  }
+  let permission = Notification.permission;
+  if (permission === "default") permission = await Notification.requestPermission();
+  if (permission === "granted") {
+    new Notification(title, { body: message, tag: "focusnet-deep-work" });
+  } else {
+    showToast(`${title}: ${message}`);
+  }
+}
+
+async function exportCsv() {
+  let rows = [
     ["Date", "Website", "Category", "Time spent"],
-    ["Today", "docs.google.com", "Productive", "1h 46m"],
-    ["Today", "stackoverflow.com", "Productive", "48 min"],
-    ["Today", "youtube.com", "Distracting", "38 min"],
-    ["Today", "instagram.com", "Distracting", "22 min"],
+    ...store.get().activity.map((item) => ["Sample", item.site, item.kind, item.duration]),
   ];
+  if (store.get().backendConnected && store.get().backendAnalytics) {
+    const data = store.get().backendAnalytics;
+    rows = [
+      ["Date", "Website", "Category", "Time spent"],
+      ...(data.topSites || []).map((site) => [
+        "Synced",
+        site.domain,
+        site.category,
+        formatMs(site.durationMs),
+      ]),
+    ];
+  }
   const csv = rows.map((row) => row.map((field) => `"${field.replace(/"/g, '""')}"`).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "focusnet-sample-report.csv";
+  link.download = store.get().backendConnected ? "focusnet-browsing-report.csv" : "focusnet-sample-report.csv";
   document.body.append(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
-  showToast("Your sample report is ready to download.");
+  showToast(store.get().backendConnected ? "Your synced browsing report is ready." : "Your sample report is ready to download.");
 }
 
-function confirmDeleteHistory() {
-  if (!window.confirm("Delete the sample browsing history from this device? This cannot be undone.")) return;
+async function confirmDeleteHistory() {
+  if (!window.confirm("Delete browsing history from this device and the backend? This cannot be undone.")) return;
+  if (store.get().backendConnected) {
+    try {
+      await api.clearUsage();
+    } catch (error) {
+      showToast(`Could not clear backend history: ${error.message}`);
+      return;
+    }
+  }
   store.update((state) => ({ ...state, activity: [] }));
-  showToast("Browsing history cleared from this prototype.");
+  await store.syncFromBackend();
+  showToast("Browsing history cleared.");
 }
 
 app.addEventListener("click", (event) => {
-  const target = event.target.closest("[data-page], [data-action], [data-period], [data-edit-rule], [data-delete-rule]");
+  const target = event.target.closest("[data-page], [data-action], [data-period], [data-edit-rule], [data-delete-rule], [data-auth-mode]");
   if (!target) return;
+  if (target.dataset.authMode) {
+    store.setAuthMode(target.dataset.authMode);
+    return;
+  }
   if (target.dataset.page) {
     event.preventDefault();
     store.navigate(target.dataset.page);
@@ -243,10 +355,14 @@ app.addEventListener("click", (event) => {
   if (target.dataset.deleteRule) {
     const rule = store.get().rules.find((item) => item.id === target.dataset.deleteRule);
     store.update((state) => ({ ...state, rules: state.rules.filter((item) => item.id !== target.dataset.deleteRule) }));
+    api.deleteRule(target.dataset.deleteRule).catch((error) => showToast(`Rule was removed locally; backend sync failed: ${error.message}`));
     showToast(`${rule?.label || "Website"} rule removed.`);
     return;
   }
   switch (target.dataset.action) {
+    case "logout":
+      store.logout();
+      break;
     case "menu": {
       document.querySelector("#sidebar")?.classList.toggle("sidebar-open");
       document.querySelector(".mobile-scrim")?.classList.toggle("visible");
@@ -272,6 +388,9 @@ app.addEventListener("click", (event) => {
       store.endSession();
       showToast("Session complete. Nice work showing up.");
       break;
+    case "test-smart-notification":
+      testSmartNotification();
+      break;
     case "add-rule":
       openRuleModal();
       break;
@@ -291,7 +410,15 @@ app.addEventListener("click", (event) => {
 app.addEventListener("change", (event) => {
   const target = event.target;
   if (target.matches("[data-toggle-rule]")) {
-    store.update((state) => ({ ...state, rules: state.rules.map((rule) => rule.id === target.dataset.toggleRule ? { ...rule, enabled: target.checked } : rule) }));
+    const existing = store.get().rules.find((rule) => rule.id === target.dataset.toggleRule);
+    const updated = { ...existing, enabled: target.checked };
+    store.update((state) => ({ ...state, rules: state.rules.map((rule) => rule.id === target.dataset.toggleRule ? updated : rule) }));
+    api.saveRule({
+      id: updated.id, label: updated.label, host: updated.host,
+      action: updated.type === "allowed" ? "allow" : "block", kind: updated.kind,
+      category: updated.category || (updated.type === "allowed" ? "study" : "distracting"),
+      scope: updated.scope, enabled: updated.enabled,
+    }).catch((error) => showToast(`Rule toggle saved locally; backend sync failed: ${error.message}`));
     showToast(`Rule ${target.checked ? "enabled" : "disabled"}.`);
   }
   if (target.name === "duration") {
@@ -306,7 +433,20 @@ app.addEventListener("change", (event) => {
 
 app.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (event.target.id === "session-form") {
+  if (event.target.id === "auth-form") {
+    const formData = new FormData(event.target);
+    const mode = store.get().authMode;
+    const password = String(formData.get("password") || "");
+    if (mode === "register" && password !== formData.get("confirmPassword")) {
+      store.update((state) => ({ ...state, authError: "Passwords do not match." }));
+      return;
+    }
+    store.authenticate(mode, {
+      name: String(formData.get("name") || "").trim(),
+      email: String(formData.get("email") || "").trim(),
+      password,
+    });
+  } else if (event.target.id === "session-form") {
     const form = event.target;
     const formData = new FormData(form);
     const name = String(formData.get("name") || "").trim();
@@ -327,9 +467,17 @@ app.addEventListener("submit", (event) => {
     const form = event.target;
     const formData = new FormData(form);
     const id = form.dataset.ruleId || `r${Date.now()}`;
-    const rule = { id, label: formData.get("label").trim(), host: formData.get("host").trim(), type: formData.get("type"), kind: formData.get("kind"), scope: formData.get("scope"), enabled: true };
+    const type = formData.get("type");
+    const rule = { id, label: formData.get("label").trim(), host: formData.get("host").trim(), type, action: type === "allowed" ? "allow" : "block", kind: formData.get("kind"), category: formData.get("category"), scope: formData.get("scope"), enabled: true };
     const exists = store.get().rules.some((item) => item.id === id);
     store.update((state) => ({ ...state, rules: exists ? state.rules.map((item) => item.id === id ? { ...item, ...rule, enabled: item.enabled } : item) : [...state.rules, rule] }));
+    const savedRule = store.get().rules.find((item) => item.id === id);
+    api.saveRule({
+      id: savedRule.id, label: savedRule.label, host: savedRule.host,
+      action: savedRule.action || (savedRule.type === "allowed" ? "allow" : "block"),
+      kind: savedRule.kind, category: savedRule.category, scope: savedRule.scope,
+      enabled: savedRule.enabled,
+    }).catch((error) => showToast(`Rule saved locally; backend sync failed: ${error.message}`));
     document.querySelector("#modal-root").innerHTML = "";
     showToast(exists ? "Website rule updated." : "Website rule added.");
   } else if (event.target.id === "profile-form") {
@@ -342,6 +490,10 @@ app.addEventListener("submit", (event) => {
 
 store.subscribe(render);
 render();
+store.restoreAuth().then((authenticated) => {
+  if (authenticated) store.syncFromBackend();
+});
+window.setInterval(() => { if (store.get().user) store.syncFromBackend(); }, 5000);
 window.setInterval(() => {
   store.tick();
   const session = store.get().session;

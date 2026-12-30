@@ -258,11 +258,12 @@ def initialize_database() -> None:
 def register(payload: RegisterIn) -> dict:
     email = payload.email.strip().lower()
     name = payload.name.strip()
+    password = payload.password.strip()
     if not EMAIL_PATTERN.fullmatch(email):
         raise HTTPException(status_code=422, detail="Enter a valid email address.")
     if len(name) < 2:
         raise HTTPException(status_code=422, detail="Name must contain at least two characters.")
-    if not _valid_password(payload.password):
+    if not _valid_password(password):
         raise HTTPException(
             status_code=422,
             detail="Use at least 12 characters with uppercase, lowercase, a number, and a symbol.",
@@ -270,7 +271,7 @@ def register(payload: RegisterIn) -> dict:
     with SessionLocal() as db:
         if db.scalar(select(User).where(User.email == email)):
             raise HTTPException(status_code=409, detail="An account with this email already exists.")
-        user = User(name=name, email=email, password_hash=_password_hash(payload.password))
+        user = User(name=name, email=email, password_hash=_password_hash(password))
         try:
             db.add(user)
             db.flush()
@@ -286,9 +287,14 @@ def register(payload: RegisterIn) -> dict:
 @app.post("/api/auth/login")
 def login(payload: LoginIn) -> dict:
     email = payload.email.strip().lower()
+    password = payload.password
+    normalized_password = password.strip()
     with SessionLocal() as db:
         user = db.scalar(select(User).where(User.email == email))
-        if user is None or not _check_password(payload.password, user.password_hash):
+        if user is None or (
+            not _check_password(password, user.password_hash)
+            and not _check_password(normalized_password, user.password_hash)
+        ):
             raise HTTPException(status_code=401, detail="Email or password is incorrect.")
         response = _auth_response(db, user)
         db.commit()

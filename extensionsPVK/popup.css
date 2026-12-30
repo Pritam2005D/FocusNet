@@ -409,6 +409,28 @@ body {
   gap: 4px;
 }
 
+.password-field {
+  position: relative;
+  margin-top: 6px;
+}
+
+.password-field .input {
+  padding-right: 62px;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 0;
+  background: transparent;
+  color: #7065d8;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .feedback {
   padding: 7px 10px;
   border-radius: 8px;

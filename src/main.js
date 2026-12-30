@@ -66,8 +66,8 @@ function authScreen(state) {
   return `<main class="auth-page"><section class="card auth-card"><a class="brand auth-brand" href="#"><span class="brand-mark">f<span>.</span></span><span class="brand-name">focus<span>net</span></span></a><span class="eyebrow">${registering ? "START YOUR FOCUS SPACE" : "WELCOME BACK"}</span><h1>${registering ? "Create your account" : "Sign in to FocusNet"}</h1><p class="auth-description">${registering ? "Register first to save your study sessions and browsing rules privately." : "Sign in to access your saved sessions, rules, and study insights."}</p><form id="auth-form" class="auth-form">
     ${registering ? `<label class="field-label" for="auth-name">Your name</label><input class="text-input" id="auth-name" name="name" autocomplete="name" required minlength="2" maxlength="120">` : ""}
     <label class="field-label" for="auth-email">Email address</label><input class="text-input" id="auth-email" name="email" type="email" autocomplete="email" required maxlength="255" placeholder="you@example.com">
-    <label class="field-label" for="auth-password">Password</label><input class="text-input" id="auth-password" name="password" type="password" autocomplete="${registering ? "new-password" : "current-password"}" required minlength="${registering ? "12" : "1"}" maxlength="128" ${registering ? 'pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}" title="At least 12 characters with uppercase, lowercase, a number, and a symbol."' : ""}>
-    ${registering ? `<label class="field-label" for="auth-confirm-password">Confirm password</label><input class="text-input" id="auth-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128">` : ""}
+    <label class="field-label" for="auth-password">Password</label><div class="password-field"><input class="text-input" id="auth-password" name="password" type="password" autocomplete="${registering ? "new-password" : "current-password"}" required minlength="${registering ? "12" : "1"}" maxlength="128" ${registering ? 'pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}" title="At least 12 characters with uppercase, lowercase, a number, and a symbol."' : ""}><button type="button" class="password-toggle" data-password-toggle="auth-password" aria-label="Show password">Show</button></div>
+    ${registering ? `<label class="field-label" for="auth-confirm-password">Confirm password</label><div class="password-field"><input class="text-input" id="auth-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="128"><button type="button" class="password-toggle" data-password-toggle="auth-confirm-password" aria-label="Show password">Show</button></div>` : ""}
     <p class="auth-error" role="alert">${safe(state.authError || "")}</p><button class="button button-primary button-wide" type="submit">${registering ? "Create account" : "Sign in"}</button></form>
     ${registering ? '<p class="auth-password-note">Use at least 12 characters with uppercase, lowercase, a number, and a symbol.</p>' : ""}
     <p class="auth-switch">${registering ? "Already have an account?" : "New to FocusNet?"} <button type="button" class="text-link" data-auth-mode="${registering ? "login" : "register"}">${registering ? "Sign in" : "Create account"}</button></p><p class="auth-privacy">Your password is stored as a salted scrypt hash. Email is checked for valid format, but inbox ownership is not verified.</p></section></main>`;
@@ -333,6 +333,15 @@ async function confirmDeleteHistory() {
 app.addEventListener("click", (event) => {
   const target = event.target.closest("[data-page], [data-action], [data-period], [data-edit-rule], [data-delete-rule], [data-auth-mode]");
   if (!target) return;
+  if (target.dataset.passwordToggle) {
+    const input = document.getElementById(target.dataset.passwordToggle);
+    if (!input) return;
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    target.textContent = show ? "Hide" : "Show";
+    target.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    return;
+  }
   if (target.dataset.authMode) {
     store.setAuthMode(target.dataset.authMode);
     return;

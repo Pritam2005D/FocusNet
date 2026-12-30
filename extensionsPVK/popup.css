@@ -442,6 +442,10 @@ body {
   -webkit-text-security: none;
 }
 
+.password-field .input {
+  -webkit-text-security: disc;
+}
+
 .feedback {
   padding: 7px 10px;
   border-radius: 8px;

@@ -38,7 +38,7 @@ export function createDefaultSettings() {
     trackingPaused: false,
     idleThresholdSeconds: 60,
     demoMode: true,
-    apiBaseUrl: "https://localhost:8000",
+    apiBaseUrl: "https://focusnet-api-aefm.onrender.com",
     authToken: "",
     syncIntervalMinutes: 1
   };

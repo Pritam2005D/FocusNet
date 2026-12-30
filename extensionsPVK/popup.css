@@ -418,6 +418,13 @@ body {
   padding-right: 62px;
 }
 
+.password-visible {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
 .password-toggle {
   position: absolute;
   right: 8px;
@@ -429,6 +436,10 @@ body {
   font-size: 10px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.password-field:has(.password-visible:checked) .input {
+  -webkit-text-security: none;
 }
 
 .feedback {

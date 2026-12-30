@@ -78,7 +78,9 @@ a { color: inherit; text-decoration: none; }
 .auth-form { display: grid; gap: 9px; margin-top: 21px; }
 .password-field { position: relative; }
 .password-field .text-input { padding-right: 62px; }
-.password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #7065d8; font-size: 10px; font-weight: 700; }
+.password-visible { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.password-toggle { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: 0; background: transparent; color: #7065d8; font-size: 10px; font-weight: 700; cursor: pointer; }
+.password-field-toggle:has(.password-visible:checked) .text-input { -webkit-text-security: none; }
 .auth-form .field-label { margin-top: 5px; }
 .auth-error { min-height: 18px; margin: 2px 0; color: #b74646; font-size: 12px; }
 .auth-switch { margin: 20px 0 0; text-align: center; }

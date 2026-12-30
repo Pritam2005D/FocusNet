@@ -331,7 +331,7 @@ async function confirmDeleteHistory() {
 }
 
 app.addEventListener("click", (event) => {
-  const target = event.target.closest("[data-page], [data-action], [data-period], [data-edit-rule], [data-delete-rule], [data-auth-mode]");
+  const target = event.target.closest("[data-page], [data-action], [data-period], [data-edit-rule], [data-delete-rule], [data-auth-mode], [data-password-toggle]");
   if (!target) return;
   if (target.dataset.passwordToggle) {
     const input = document.getElementById(target.dataset.passwordToggle);

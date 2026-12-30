@@ -69,10 +69,12 @@ export const store = {
   },
   async authenticate(mode, { name, email, password }) {
     this.update((current) => ({ ...current, authError: null }));
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const normalizedPassword = String(password || "").trim();
     try {
       const result = mode === "register"
-        ? await api.register({ name, email, password })
-        : await api.login({ email, password });
+        ? await api.register({ name, email: normalizedEmail, password: normalizedPassword })
+        : await api.login({ email: normalizedEmail, password: normalizedPassword });
       api.saveToken(result.accessToken);
       this.update((current) => ({
         ...current,

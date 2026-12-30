@@ -440,21 +440,37 @@ app.addEventListener("change", (event) => {
   }
 });
 
-app.addEventListener("submit", (event) => {
+app.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (event.target.id === "auth-form") {
+    const submitButton = event.target.querySelector('button[type="submit"]');
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.textContent = "Signing in...";
+    }
     const formData = new FormData(event.target);
     const mode = store.get().authMode;
     const password = String(formData.get("password") || "");
     if (mode === "register" && password !== formData.get("confirmPassword")) {
       store.update((state) => ({ ...state, authError: "Passwords do not match." }));
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = "Create account";
+      }
       return;
     }
-    store.authenticate(mode, {
-      name: String(formData.get("name") || "").trim(),
-      email: String(formData.get("email") || "").trim(),
-      password,
-    });
+    try {
+      await store.authenticate(mode, {
+        name: String(formData.get("name") || "").trim(),
+        email: String(formData.get("email") || "").trim(),
+        password,
+      });
+    } finally {
+      if (document.contains(submitButton) && submitButton) {
+        submitButton.disabled = false;
+        submitButton.textContent = mode === "register" ? "Create account" : "Sign in";
+      }
+    }
   } else if (event.target.id === "session-form") {
     const form = event.target;
     const formData = new FormData(form);

@@ -365,11 +365,13 @@ function setupEventListeners() {
       payload: {
         name: name || "FocusNet Study Session",
         durationMinutes,
+        mode: "deep",
         source: currentState?.settings?.demoMode ? "demo" : "backend"
       }
     });
     if (result) {
       showFeedback("Deep-focus session started.");
+      void sendAction("SYNC_NOW");
     } else {
       startButton.disabled = false;
     }
@@ -487,6 +489,7 @@ function setupEventListeners() {
           }
         });
       }
+      void sendAction("SYNC_NOW");
       document.getElementById("accountPasswordInput").value = "";
       showFeedback(`Signed in as ${result.user.email}.`);
     } catch (error) {

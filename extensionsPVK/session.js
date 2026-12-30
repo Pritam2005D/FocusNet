@@ -34,6 +34,7 @@ import {
   fetchActiveSessionFromBackend,
   fetchRulesFromBackend,
   sendSessionEndEvent,
+  sendSessionStateEvent,
   sendSessionStartEvent,
   sendUsageSummary
 } from "./api.js";
@@ -117,6 +118,7 @@ export async function startSession({
   name = "FocusNet Study Session",
   durationMinutes = 25,
   breakMinutes = 5,
+  mode = "normal",
   source = "demo"
 } = {}) {
   const safeMinutes = Math.max(1, Math.min(240, Number(durationMinutes) || 25));
@@ -131,6 +133,7 @@ export async function startSession({
     durationSeconds,
     breakDurationSeconds: Math.round(safeBreakMinutes * 60),
     status: "active",
+    mode,
     startedAt: now,
     endsAt,
     pausedAt: null,
@@ -197,6 +200,11 @@ export async function pauseSession() {
 
   await clearSessionAlarms();
   await syncTrackingState(now);
+  if (updatedSession?.status === "paused") {
+    sendSessionStateEvent(updatedSession).catch((err) =>
+      console.warn("[FocusNet session] Pause sync skipped/deferred:", err)
+    );
+  }
   return updatedSession;
 }
 
@@ -234,6 +242,9 @@ export async function resumeSession() {
     await scheduleAlarm(ALARM_NAMES.SESSION_END, updatedSession.endsAt);
     await applyBlockingRules();
     await reconcileBrowserStateFromChrome();
+    sendSessionStateEvent(updatedSession).catch((err) =>
+      console.warn("[FocusNet session] Resume sync skipped/deferred:", err)
+    );
   }
 
   return updatedSession;
@@ -277,6 +288,9 @@ export async function startBreak() {
     // Remove blocking temporarily during the authorized break.
     await clearBlockingRules({ clearSessionOverrides: false });
     await syncTrackingState(now);
+    sendSessionStateEvent(updatedSession).catch((err) =>
+      console.warn("[FocusNet session] Break sync skipped/deferred:", err)
+    );
   }
 
   return updatedSession;
@@ -393,34 +407,22 @@ export async function syncWithBackend() {
     return { ok: true, mode: "demo" };
   }
 
-  const currentSession = await getStateSlice(
-    STORAGE_KEYS.SESSION,
-    createDefaultSession
-  );
-  const isSessionActive = currentSession.status === "active";
-
   const [rulesResp, sessionResp] = await Promise.all([
     fetchRulesFromBackend(),
     fetchActiveSessionFromBackend()
   ]);
 
-  if (rulesResp.ok && rulesResp.data) {
-    await applyBackendRulesPayload(rulesResp.data, isSessionActive);
+  if (sessionResp.ok && sessionResp.data) {
+    await applyRemoteSession(sessionResp.data);
   }
 
-  if (sessionResp.ok && sessionResp.data && sessionResp.data.active) {
-    const remote = sessionResp.data;
-    if (currentSession.id !== remote.id && currentSession.status !== "active") {
-      await startSession({
-        id: remote.id,
-        name: remote.name || "Backend Study Session",
-        durationMinutes: Math.max(
-          1,
-          Math.round((remote.durationSeconds || 1500) / 60)
-        ),
-        source: "backend"
-      });
-    }
+  const currentSession = await getStateSlice(
+    STORAGE_KEYS.SESSION,
+    createDefaultSession
+  );
+  const isSessionActive = currentSession.status === "active";
+  if (rulesResp.ok && rulesResp.data) {
+    await applyBackendRulesPayload(rulesResp.data, isSessionActive);
   }
 
   return {
@@ -428,4 +430,65 @@ export async function syncWithBackend() {
     rulesError: rulesResp.ok ? null : rulesResp.error,
     sessionError: sessionResp.ok ? null : sessionResp.error
   };
+}
+
+async function applyRemoteSession(remote) {
+  const current = await getStateSlice(
+    STORAGE_KEYS.SESSION,
+    createDefaultSession
+  );
+  if (remote.status === "completed") {
+    if (remote.id && current.id === remote.id &&
+        (current.status === "active" || current.status === "paused" || current.status === "break")) {
+      await endSession("remote");
+    }
+    return;
+  }
+  if (remote.status !== "active" && remote.status !== "paused") return;
+
+  const startedAt = Number(remote.startedAt);
+  const endsAt = Number(remote.endsAt);
+  const durationSeconds = Math.max(1, Number(remote.durationSeconds) || 1500);
+  const isPaused = remote.status === "paused";
+  const sameSession = current.id === remote.id;
+  const remainingMs = isPaused
+    ? Math.max(0, Number(remote.remainingSeconds) * 1000 || 0)
+    : Math.max(0, endsAt - Date.now());
+  const syncedSession = {
+    ...createDefaultSession(),
+    ...(sameSession ? current : {}),
+    id: remote.id,
+    name: remote.name || "FocusNet Study Session",
+    durationSeconds,
+    status: remote.status,
+    startedAt,
+    endsAt,
+    pausedAt: isPaused ? Date.now() : null,
+    remainingMsWhenPaused: isPaused ? remainingMs : 0,
+    source: "backend",
+    completedAt: null
+  };
+
+  await runSerialized(async () => {
+    const usage = await getStateSlice(STORAGE_KEYS.USAGE, createDefaultUsage);
+    await Promise.all([
+      setStateSlice(STORAGE_KEYS.SESSION, syncedSession),
+      ...(sameSession ? [] : [
+        setStateSlice(STORAGE_KEYS.USAGE, {
+          ...usage,
+          currentSessionEligibleMs: 0
+        })
+      ])
+    ]);
+  });
+
+  if (isPaused) {
+    await clearSessionAlarms();
+    await clearBlockingRules({ clearSessionOverrides: false });
+  } else {
+    await clearSessionAlarms();
+    await scheduleAlarm(ALARM_NAMES.SESSION_END, endsAt);
+    await applyBlockingRules();
+  }
+  await reconcileBrowserStateFromChrome();
 }

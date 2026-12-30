@@ -438,12 +438,12 @@ body {
   cursor: pointer;
 }
 
-.password-field:has(.password-visible:checked) .input {
-  -webkit-text-security: none;
-}
-
 .password-field .input {
   -webkit-text-security: disc;
+}
+
+.password-field:has(.password-visible:checked) .input {
+  -webkit-text-security: none;
 }
 
 .feedback {

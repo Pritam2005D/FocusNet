@@ -472,10 +472,21 @@ function setupEventListeners() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail || "Sign-in failed.");
-      const saved = await sendAction("UPDATE_SETTINGS", {
-        settings: { demoMode: false, apiBaseUrl, authToken: result.accessToken },
-      });
-      if (!saved) return;
+      window.clearTimeout(timeoutId);
+      signInButton.disabled = false;
+      signInButton.textContent = "Sign in & connect";
+      document.getElementById("demoModeCheckbox").checked = false;
+      if (chrome?.storage?.local) {
+        const stored = await chrome.storage.local.get("focusnet_settings");
+        await chrome.storage.local.set({
+          focusnet_settings: {
+            ...(stored?.focusnet_settings || {}),
+            demoMode: false,
+            apiBaseUrl,
+            authToken: result.accessToken
+          }
+        });
+      }
       document.getElementById("accountPasswordInput").value = "";
       showFeedback(`Signed in as ${result.user.email}.`);
     } catch (error) {

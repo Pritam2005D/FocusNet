@@ -109,7 +109,7 @@ async function configureIdleAndPeriodicAlarm() {
     }
     if (chrome.alarms?.create) {
       chrome.alarms.create(ALARM_NAMES.PERIODIC_TICK, {
-        periodInMinutes: 0.25
+        periodInMinutes: 0.5
       });
     }
   } catch (error) {
@@ -145,6 +145,7 @@ chrome.runtime.onStartup.addListener(async () => {
 chrome.tabs.onActivated.addListener(async (activeInfo) => {
   try {
     await ensureStorageInitialized();
+    await syncWithBackend();
     const [tab, win] = await Promise.all([
       chrome.tabs.get(activeInfo.tabId),
       chrome.windows.get(activeInfo.windowId)
@@ -172,6 +173,7 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
     if (!changeInfo.url && !changeInfo.title && changeInfo.status !== "complete") {
       return;
     }
+    await syncWithBackend();
 
     const win = await chrome.windows.get(tab.windowId);
     if (!win?.focused) {
@@ -227,6 +229,7 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
 chrome.windows.onFocusChanged.addListener(async (windowId) => {
   try {
     await ensureStorageInitialized();
+    await syncWithBackend();
     await handleWindowFocusChange(windowId);
   } catch (error) {
     console.warn("[FocusNet] onFocusChanged error:", error?.message);
@@ -299,6 +302,7 @@ async function handleMessage(message) {
   switch (message?.type) {
     case "GET_STATE": {
       // Refresh window/tab reality when popup opens so UI shows accurate live state.
+      void syncWithBackend();
       await reconcileSessionOnStartup();
       const state = await getAllState();
       return { state };

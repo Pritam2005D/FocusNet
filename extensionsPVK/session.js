@@ -14,6 +14,7 @@
 
 import {
   STORAGE_KEYS,
+  createDefaultRules,
   createDefaultSession,
   createDefaultSettings,
   createDefaultUsage,
@@ -146,11 +147,30 @@ export async function startSession({
 
   await runSerialized(async () => {
     const usage = await getStateSlice(STORAGE_KEYS.USAGE, createDefaultUsage);
+    const rules = await getStateSlice(STORAGE_KEYS.RULES, createDefaultRules);
+    const deepBlocklist = [
+      "instagram.com",
+      "facebook.com",
+      "youtube.com",
+      "reddit.com",
+      "tiktok.com",
+      "x.com"
+    ];
+    const nextSessionOverrides = {
+      ...rules.sessionOverrides,
+      block: mode === "deep"
+        ? Array.from(new Set([...(rules.sessionOverrides?.block || []), ...deepBlocklist]))
+        : (rules.sessionOverrides?.block || [])
+    };
     await Promise.all([
       setStateSlice(STORAGE_KEYS.SESSION, newSession),
       setStateSlice(STORAGE_KEYS.USAGE, {
         ...usage,
         currentSessionEligibleMs: 0
+      }),
+      setStateSlice(STORAGE_KEYS.RULES, {
+        ...rules,
+        sessionOverrides: nextSessionOverrides
       })
     ]);
   });
@@ -454,12 +474,31 @@ async function applyRemoteSession(remote) {
   const remainingMs = isPaused
     ? Math.max(0, Number(remote.remainingSeconds) * 1000 || 0)
     : Math.max(0, endsAt - Date.now());
+  if (remote.mode === "deep") {
+    const rules = await getStateSlice(STORAGE_KEYS.RULES, createDefaultRules);
+    await setStateSlice(STORAGE_KEYS.RULES, {
+      ...rules,
+      sessionOverrides: {
+        ...rules.sessionOverrides,
+        block: Array.from(new Set([
+          ...(rules.sessionOverrides?.block || []),
+          "instagram.com",
+          "facebook.com",
+          "youtube.com",
+          "reddit.com",
+          "tiktok.com",
+          "x.com"
+        ]))
+      }
+    });
+  }
   const syncedSession = {
     ...createDefaultSession(),
     ...(sameSession ? current : {}),
     id: remote.id,
     name: remote.name || "FocusNet Study Session",
     durationSeconds,
+    mode: remote.mode || "normal",
     status: remote.status,
     startedAt,
     endsAt,

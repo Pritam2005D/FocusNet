@@ -109,7 +109,7 @@ async function configureIdleAndPeriodicAlarm() {
     }
     if (chrome.alarms?.create) {
       chrome.alarms.create(ALARM_NAMES.PERIODIC_TICK, {
-        periodInMinutes: 0.5
+        periodInMinutes: 0.25
       });
     }
   } catch (error) {

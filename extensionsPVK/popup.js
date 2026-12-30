@@ -39,6 +39,11 @@ function showFeedback(text, isError = false) {
 
 async function sendAction(type, payload = {}) {
   return new Promise((resolve) => {
+    if (!chrome?.runtime?.sendMessage) {
+      showFeedback("FocusNet extension runtime is unavailable.", true);
+      resolve(null);
+      return;
+    }
     chrome.runtime.sendMessage({ type, ...payload }, (response) => {
       if (chrome.runtime.lastError) {
         showFeedback(chrome.runtime.lastError.message, true);

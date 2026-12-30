@@ -440,13 +440,26 @@ function setupEventListeners() {
     });
 
   document.getElementById("accountSignInBtn").addEventListener("click", async () => {
-    const apiBaseUrl = document.getElementById("apiUrlInput").value.trim();
-    const email = document.getElementById("accountEmailInput").value.trim();
+    const apiInput = document.getElementById("apiUrlInput");
+    const apiBaseUrl = (
+      apiInput.value.trim() || "https://focusnet-api-aefm.onrender.com"
+    ).replace(/\/+$/, "");
+    apiInput.value = apiBaseUrl;
+    const email = document
+      .getElementById("accountEmailInput")
+      .value.trim()
+      .toLowerCase();
     const password = document.getElementById("accountPasswordInput").value;
     if (!email || !password) {
       showFeedback("Enter your account email and password.", true);
       return;
     }
+    const signInButton = document.getElementById("accountSignInBtn");
+    signInButton.disabled = true;
+    signInButton.textContent = "Signing in...";
+    showFeedback("Connecting to the hosted account...");
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 90000);
     try {
       const urlCheck = validateApiBaseUrl(apiBaseUrl);
       if (!urlCheck.valid) throw new Error(urlCheck.error);
@@ -454,6 +467,7 @@ function setupEventListeners() {
         method: "POST",
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify({ email, password }),
+        signal: controller.signal,
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail || "Sign-in failed.");
@@ -465,7 +479,16 @@ function setupEventListeners() {
       await sendAction("SYNC_NOW");
       showFeedback(`Signed in as ${result.user.email}.`);
     } catch (error) {
-      showFeedback(error.message || "Could not connect to FocusNet.", true);
+      showFeedback(
+        error.name === "AbortError"
+          ? "The hosted backend is waking up. Wait a moment and try again."
+          : error.message || "Could not connect to FocusNet.",
+        true
+      );
+    } finally {
+      window.clearTimeout(timeoutId);
+      signInButton.disabled = false;
+      signInButton.textContent = "Sign in & connect";
     }
   });
 

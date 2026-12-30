@@ -96,7 +96,7 @@ export const store = {
           initials: result.user.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(),
         },
       }));
-      await this.syncFromBackend();
+      void this.syncFromBackend();
       return true;
     } catch (error) {
       this.update((current) => ({ ...current, authError: error.message }));

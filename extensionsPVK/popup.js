@@ -334,18 +334,6 @@ function renderRuleLists(rules) {
 }
 
 function setupEventListeners() {
-  document
-    .getElementById("accountPasswordToggle")
-    ?.addEventListener("click", () => {
-      const input = document.getElementById("accountPasswordInput");
-      const toggle = document.getElementById("accountPasswordToggle");
-      if (!input || !toggle) return;
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
-      toggle.textContent = show ? "Hide" : "Show";
-      toggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
-    });
-
   // Tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -476,7 +464,6 @@ function setupEventListeners() {
       });
       if (!saved) return;
       document.getElementById("accountPasswordInput").value = "";
-      await sendAction("SYNC_NOW");
       showFeedback(`Signed in as ${result.user.email}.`);
     } catch (error) {
       showFeedback(

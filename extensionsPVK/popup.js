@@ -348,18 +348,26 @@ function setupEventListeners() {
   });
 
   // Session Controls
-  document.getElementById("startBtn").addEventListener("click", () => {
+  document.getElementById("startBtn").addEventListener("click", async () => {
+    const startButton = document.getElementById("startBtn");
     const name = document.getElementById("sessionNameInput").value.trim();
     const durationMinutes = Number(
       document.getElementById("sessionDurationSelect").value
     );
-    sendAction("START_SESSION", {
+    startButton.disabled = true;
+    showFeedback("Starting your focus session...");
+    const result = await sendAction("START_SESSION", {
       payload: {
         name: name || "FocusNet Study Session",
         durationMinutes,
         source: currentState?.settings?.demoMode ? "demo" : "backend"
       }
     });
+    if (result) {
+      showFeedback("Deep-focus session started.");
+    } else {
+      startButton.disabled = false;
+    }
   });
 
   document

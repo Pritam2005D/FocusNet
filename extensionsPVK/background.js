@@ -120,8 +120,12 @@ async function configureIdleAndPeriodicAlarm() {
 async function bootstrapServiceWorker(reason) {
   await ensureStorageInitialized();
   await configureIdleAndPeriodicAlarm();
-  await reconcileSessionOnStartup();
-  await scheduleSmartDeepWorkNotification();
+  await reconcileSessionOnStartup().catch((error) =>
+    console.warn("[FocusNet] Startup reconciliation skipped:", error?.message)
+  );
+  await scheduleSmartDeepWorkNotification().catch((error) =>
+    console.warn("[FocusNet] Smart notification setup skipped:", error?.message)
+  );
   console.log(`[FocusNet] Service worker ready (${reason}).`);
 }
 
@@ -295,7 +299,6 @@ async function handleMessage(message) {
   switch (message?.type) {
     case "GET_STATE": {
       // Refresh window/tab reality when popup opens so UI shows accurate live state.
-      await syncWithBackend();
       await reconcileSessionOnStartup();
       const state = await getAllState();
       return { state };
